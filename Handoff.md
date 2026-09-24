@@ -1,5 +1,5 @@
 # 🔄 Project Hand-Off Summary
-> Last updated: 2026-09-24 (**แก้ไข Runtime Error `StandingsPodium`**: กู้คืนไฟล์ `src/components/public/StandingsPodium.js` ที่ว่างเปล่ากลับคืนสู่สถานะสมบูรณ์, อัปเกรดไอคอน `BookOpen` ใน `src/components/animate-ui/icons/index.js` เป็น Motion icon, build + lint 0/0 + Vitest 103 tests ผ่าน 100%)
+> Last updated: 2026-09-24 (**ปุ่ม "ดู PIN" + แก้ CI แดง (migration 012 view v3)** — commit ไว้ในเครื่อง **ยังไม่ push**: รอผู้ใช้ตั้ง `PIN_ENCRYPTION_KEY` ใน Vercel/.env.local และรัน 012 → 013 ใน Supabase ก่อน)
 
 ## 1. [Project Overview & Tech Stack]
 
@@ -17,6 +17,13 @@ Repo: https://github.com/Esther03u/sci-games-2026 (branch `main`, clone อย�
 **เป้าหมายรอบนี้:** ทำระบบ 3 ส่วนให้สมบูรณ์ — (1) ผู้ชมดูสกอร์ Realtime (2) ผู้ลงคะแนนกด +1/−1 จากสนาม (3) Admin ดู/จัดการทุกอย่าง — โดย**ต่อยอดโค้ดเดิม** ไม่รื้อ
 
 ## 2. [Completed Milestones]
+
+- ✅ **ปุ่ม "ดู PIN" อีกครั้ง + แก้ CI ที่แดงจาก migration 011 (24 ก.ย.)** — ผู้ใช้เลือกทางเลือก ก, แอดมินทุกคนดูได้, ผู้ใช้ตั้ง env เอง
+  - **CI job DB แดงมาตั้งแต่ `011_match_walkover.sql`** (ของเพื่อน, รันบน production แล้ว): 011 `CREATE OR REPLACE` `matches_public_v2` เพิ่ม `is_walkover` → รัน 010 ซ้ำไม่ได้ ("cannot drop columns from view") → **`012_public_view_v3.sql`**: DROP+CREATE v2 กลับเป็นรูปแบบ 010, สร้าง `matches_public_v3` (= v2 + `is_walkover`); แอปอ่าน v3 (`getPublicMatches`, `useLiveScores`, `/api/live-summary` ซึ่ง fallback ไป v2 ถ้า 012 ยังไม่มี) — **กติกาใหม่: คอลัมน์ใหม่ให้ผู้ชม → สร้าง view ใหม่ (v4…) ห้ามต่อท้าย view เดิม**
+  - **`013_pin_encrypted.sql`**: `sport_pins.pin_encrypted` (AES-256-GCM, `lib/auth/pinCrypto.js`, คีย์ env **`PIN_ENCRYPTION_KEY`** base64 32 byte — ไม่มีคีย์ = สร้าง PIN ได้แต่ดูซ้ำไม่ได้); login ยังตรวจ `pin_hash` เหมือนเดิม
+  - `POST /api/admin/pins/[id]/reveal` (requireAdmin, rate limit 20/10 นาที, `Cache-Control: no-store`, audit `reveal_pin` ไม่บันทึกตัวเลข); `GET /api/admin/pins` ส่งแค่ `can_reveal`; `PinManager` ปุ่ม **ดู PIN** → sheet เดิม (ตัวเลข + QR + คัดลอก); label audit "ดู PIN"; runbook อัปเดต
+  - เทสต์: Vitest `pinCrypto` 6 ข้อ (รวม **109**) · DB scenario 12b (v3) + 13 (pin_encrypted, RLS) + รันทุก migration ซ้ำผ่าน · permission matrix +5 (reveal 401/401/403/200, ได้เลขเดิม, no-store, list ไม่มี hash/ciphertext, audit ครบ) · `check:supabase` เช็คคีย์
+  - **ลำดับ deploy (ห้ามสลับ)**: ผู้ใช้ตั้ง `PIN_ENCRYPTION_KEY` (Vercel Production + `.env.local`) → รัน **012 แล้ว 013** ใน SQL Editor → push → รัน `npm run test:perm -- <prod>` + กดจริง
 
 - ✅ **ระบบนับเวลาถอยหลัง & ควบคุมการเฉลยโพเดียม (Podium Countdown & Reveal) (24 ก.ย.)**:
   - ตามความต้องการของผู้ใช้: ติดตั้งระบบนับถอยหลังพร้อมจัดการจากหลังบ้าน Admin, ค้างเวลาที่ `00:00:00` รอจนกว่าแอดมินจะกดแสดง, และปุ่มกดแสดงก่อนถึงเวลาให้นาฬิกาวิ่งเร่งอย่างรวดเร็วแล้วชะลอจังหวะสุดท้ายก่อนเฉลยผล
@@ -425,7 +432,7 @@ Repo: https://github.com/Esther03u/sci-games-2026 (branch `main`, clone อย�
 | ลำดับ | งาน | หมายเหตุ |
 |---|---|---|
 | 1 | ซ้อมกับอุปกรณ์จริง | มือถือกรรมการ + จอสนาม + หลายเครื่องพร้อมกัน (ซ้อมผ่าน API อัตโนมัติผ่านแล้ว) |
-| 2 | ลบ PIN `test` (ฟุตซอล) + สร้าง PIN จริงรายกีฬา/รายสนาม | `/admin/pins` — PIN เดิมดูย้อนหลังไม่ได้ |
+| 2 | ลบ PIN `test` (ฟุตซอล) + สร้าง PIN จริงรายกีฬา/รายสนาม | `/admin/pins` — ดูซ้ำได้ด้วยปุ่ม "ดู PIN" (หลัง 013) |
 | 3 | ~~ยืนยันค่ากติกา~~ ✅ ตัดสินแล้ว 23 ก.ย. | edit window 10 นาที · วอลเลย์ 25 (ตัดสิน 15) · ตะกร้อ 15 (ตัดสิน 8) · เปตอง 11 (ชิง 13) · เสมอ = เตือนแต่กดจบได้ · โควตาสมัครไม่แตะ · ประเภทเปตองคงเดิม |
 | 4 | ~~pre-commit hook / CI~~ ✅ 24 ก.ย. | ดู §2 — เพื่อนต้องรัน `npm install` หนึ่งครั้งให้ hook ติดตั้ง |
 | 6 | **ตรวจทุกหน้าทุกระบบ** ตาม `docs/plans/2026-09-24-full-system-check.md` (7 รอบ) | รอผู้ใช้สั่งเริ่ม + ตัดสินใจ §7 ของแผน |
@@ -459,7 +466,7 @@ src/
        queries/{core,page,live,staff,admin},supabase/{client,server,admin,public},
        format,labels,team-style,types,audit,validation,rate-limit,pdf}.js
   data/handbook.js · styles/*.css
-supabase/migrations/001…010 · seed.sql · tests/{00_supabase_stubs,scenario_live_scoring}.sql + run-local.sh
+supabase/migrations/001…013 · seed.sql · tests/{00_supabase_stubs,scenario_live_scoring}.sql + run-local.sh
 scripts/{smoke-test,check-supabase,create-admin,seed-matches,check-contrast,install-hooks}.mjs + lib/env.mjs
 .github/workflows/ci.yml · .githooks/pre-commit
 docs/{runbook-matchday.md, plans/*, specs/*}

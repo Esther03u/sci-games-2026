@@ -24,7 +24,8 @@ export default function PinManager({ sports }) {
   const [label, setLabel] = useState('');
   const [expiresAt, setExpiresAt] = useState('2026-10-11T23:59');
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState(null); // { pin, label, sport_id } shown once
+  const [created, setCreated] = useState(null); // { pin, label, sport_id, revealed? } for the PIN sheet
+  const [revealingId, setRevealingId] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +83,20 @@ export default function PinManager({ sports }) {
       setPins((prev) => prev.map((x) => (x.id === p.id ? data : x)));
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  // "ดู PIN": decrypts server-side and logs a reveal_pin audit row (migration 013)
+  const reveal = async (p) => {
+    setError('');
+    setRevealingId(p.id);
+    try {
+      const data = await apiRequest(`/api/admin/pins/${p.id}/reveal`, { method: 'POST' });
+      setCreated({ ...data, revealed: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRevealingId(null);
     }
   };
 
@@ -159,8 +174,8 @@ export default function PinManager({ sports }) {
           </div>
         </form>
         <p style={{ fontSize: '0.78rem', color: 'var(--text-3)', marginTop: '0.85rem' }}>
-          PIN จะแสดง <strong>ครั้งเดียว</strong> ตอนสร้าง (ระบบเก็บเฉพาะ hash) — ถ้าลืม
-          ให้ปิดอันเก่าแล้วสร้างใหม่
+          ดู PIN ซ้ำได้ที่ปุ่ม <strong>ดู PIN</strong> (ผู้ดูแลเท่านั้น และบันทึกทุกครั้งที่เปิดดู) — ถ้า PIN
+          หลุดไปถึงคนที่ไม่ควรรู้ ให้ปิดอันเก่าแล้วสร้างใหม่
         </p>
       </GlassCard>
 
@@ -195,6 +210,15 @@ export default function PinManager({ sports }) {
                 </Td>
                 <Td>{fmt(p.expires_at)}</Td>
                 <Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => reveal(p)}
+                    disabled={!p.can_reveal || revealingId === p.id}
+                    title={p.can_reveal ? 'แสดง PIN และ QR อีกครั้ง' : 'PIN นี้สร้างก่อนเปิดใช้การดูซ้ำ'}
+                    style={{ marginRight: '0.35rem' }}
+                  >
+                    {revealingId === p.id ? 'กำลังเปิด...' : 'ดู PIN'}
+                  </button>
                   <button
                     className="btn btn-sm btn-secondary"
                     onClick={() => toggle(p)}
@@ -241,7 +265,7 @@ function CreatedPinModal({ data, sportName, onClose }) {
   }, [loginUrl]);
 
   return (
-    <Modal isOpen onClose={onClose} title="PIN ใหม่ — แสดงครั้งเดียว">
+    <Modal isOpen onClose={onClose} title={data.revealed ? 'PIN กรรมการ' : 'PIN ใหม่'}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: '0.85rem', color: 'var(--text-3)' }}>
           {sportName} · {data.label}
@@ -275,8 +299,10 @@ function CreatedPinModal({ data, sportName, onClose }) {
           {loginUrl}
         </div>
         <p style={{ fontSize: '0.82rem', color: 'var(--text-2)', marginTop: '0.85rem' }}>
-          ให้กรรมการสแกน QR (เปิดหน้า login พร้อมเลือกกีฬาให้แล้ว) แล้วกรอก PIN — จดหรือถ่ายรูปไว้
-          ระบบจะไม่แสดงอีก
+          ให้กรรมการสแกน QR (เปิดหน้า login พร้อมเลือกกีฬาให้แล้ว) แล้วกรอก PIN
+          {data.revealed || data.can_reveal
+            ? ' — ดูซ้ำได้ที่ปุ่ม "ดู PIN" (บันทึกทุกครั้งที่เปิดดู)'
+            : ' — จดหรือถ่ายรูปไว้ ระบบจะไม่แสดงอีก'}
         </p>
         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
           <button
@@ -289,7 +315,7 @@ function CreatedPinModal({ data, sportName, onClose }) {
             คัดลอก
           </button>
           <button className="btn btn-primary" style={{ flex: 1 }} onClick={onClose}>
-            บันทึกแล้ว ปิด
+            {data.revealed ? 'ปิด' : 'บันทึกแล้ว ปิด'}
           </button>
         </div>
       </div>

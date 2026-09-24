@@ -4,9 +4,14 @@ import { randomInt } from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdmin } from '@/lib/auth/resolveActor';
 import { createAuditLog } from '@/lib/audit';
+import { encryptPin } from '@/lib/auth/pinCrypto';
 import { badRequest, notFound, isUuid } from '@/lib/api/scoring';
 
 const PIN_SELECT = 'id, sport_id, label, is_active, expires_at, last_used_at, created_at, sports(name)';
+// The encrypted PIN never leaves the server here — the list only learns
+// whether "ดู PIN" can work for a row (migration 013).
+const LIST_SELECT = `${PIN_SELECT}, pin_encrypted`;
+const toListRow = ({ pin_encrypted, ...row }) => ({ ...row, can_reveal: Boolean(pin_encrypted) });
 
 // GET /api/admin/pins — list (never returns hashes)
 export async function GET() {
@@ -16,14 +21,15 @@ export async function GET() {
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('sport_pins')
-    .select(PIN_SELECT)
+    .select(LIST_SELECT)
     .order('created_at', { ascending: false });
   if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
-  return NextResponse.json({ success: true, data });
+  return NextResponse.json({ success: true, data: data.map(toListRow) });
 }
 
 // POST /api/admin/pins  { sport_id, label, expires_at? }
-// Generates a random 6-digit PIN. The plain PIN is returned ONCE in this response.
+// Generates a random 6-digit PIN and returns it; an encrypted copy is kept so
+// admins can see it again via POST /api/admin/pins/[id]/reveal.
 export async function POST(request) {
   const guard = await requireAdmin();
   if (guard.response) return guard.response;
@@ -42,6 +48,7 @@ export async function POST(request) {
 
   const pin = String(randomInt(0, 1000000)).padStart(6, '0');
   const pinHash = await bcrypt.hash(pin, 10);
+  const pinEncrypted = encryptPin(pin); // null when PIN_ENCRYPTION_KEY is not set
 
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -50,6 +57,7 @@ export async function POST(request) {
       sport_id: body.sport_id,
       label,
       pin_hash: pinHash,
+      pin_encrypted: pinEncrypted,
       expires_at: expiresAt,
       created_by: guard.actor.adminUserId,
     })
@@ -65,7 +73,7 @@ export async function POST(request) {
     newValues: { sport_id: data.sport_id, label, expires_at: expiresAt },
   });
 
-  return NextResponse.json({ success: true, data: { ...data, pin } });
+  return NextResponse.json({ success: true, data: { ...data, pin, can_reveal: Boolean(pinEncrypted) } });
 }
 
 // PATCH /api/admin/pins  { id, is_active?, label?, expires_at? }
@@ -92,7 +100,7 @@ export async function PATCH(request) {
     .from('sport_pins')
     .update(patch)
     .eq('id', body.id)
-    .select(PIN_SELECT)
+    .select(LIST_SELECT)
     .maybeSingle();
   if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   if (!data) return notFound('ไม่พบ PIN นี้');
@@ -105,7 +113,7 @@ export async function PATCH(request) {
     newValues: patch,
   });
 
-  return NextResponse.json({ success: true, data });
+  return NextResponse.json({ success: true, data: toListRow(data) });
 }
 
 // DELETE /api/admin/pins?id=...

@@ -1,6 +1,6 @@
 # แผน: ปุ่ม "ดู PIN" อีกครั้ง — Sci Games 2026
 
-> เขียน 24 ก.ย. 2569 · สถานะ: **รอผู้ใช้อนุมัติ** (ยังไม่ได้ลงมือ)
+> เขียน 24 ก.ย. 2569 · สถานะ: **ทำแล้ว (ทางเลือก ก, แอดมินทุกคนดูได้)** — migration เปลี่ยนเลขเป็น **013** เพราะ 011 = walkover และ 012 = แก้ view (ดูด้านล่าง) · รอผู้ใช้ตั้ง `PIN_ENCRYPTION_KEY` + รัน 012/013 ก่อน push
 > ที่มา: ผู้ใช้ขอให้แอดมินดูรหัส PIN ของกรรมการซ้ำได้ ไม่ใช่เห็นครั้งเดียวตอนสร้าง
 
 ---
@@ -24,7 +24,9 @@
 
 ## 3. รายละเอียดทางเลือก ก
 
-### 3.1 ฐานข้อมูล — migration `011_pin_encrypted.sql` (additive, idempotent)
+### 3.1 ฐานข้อมูล — migration `013_pin_encrypted.sql` (additive, idempotent)
+
+> ระหว่างทำพบว่า CI (DB job) แดงตั้งแต่ `011_match_walkover.sql` — 011 เพิ่มคอลัมน์ให้ `matches_public_v2` ทำให้รัน 010 ซ้ำไม่ได้ → `012_public_view_v3.sql` คืน v2 เป็นรูปแบบของ 010 และย้าย `is_walkover` ไป view ใหม่ `matches_public_v3` (แอปอ่าน v3)
 ```sql
 ALTER TABLE sport_pins ADD COLUMN IF NOT EXISTS pin_encrypted text;  -- 'v1:<iv>:<tag>:<ciphertext>' base64url
 ```
