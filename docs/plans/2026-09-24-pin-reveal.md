@@ -59,7 +59,7 @@ PIN_ENCRYPTION_KEY=<base64 ของ 32 byte สุ่ม>   # node -e "console.
 
 ### 3.5 ลำดับ deploy (ห้ามสลับ)
 1. ผู้ใช้เพิ่ม `PIN_ENCRYPTION_KEY` ใน Vercel + `.env.local`
-2. ผู้ใช้รัน `011_pin_encrypted.sql` ใน Supabase SQL Editor (โค้ดใหม่ insert คอลัมน์นี้ — ถ้ายังไม่มีคอลัมน์ การสร้าง PIN จะพัง)
+2. ผู้ใช้รัน `012_public_view_v3.sql` แล้ว `013_pin_encrypted.sql` ใน Supabase SQL Editor (โค้ดใหม่อ่าน view v3 และ insert `pin_encrypted` — ถ้ายังไม่มี หน้าผู้ชมและการสร้าง PIN จะพัง)
 3. push → Vercel deploy → ตรวจตาม 3.4
 
 ## 4. ทางเลือก ค (ถ้าเอาด้วย) — ปุ่ม "ตั้ง PIN ใหม่"
